@@ -42,11 +42,12 @@ export function findChromePath() {
 
     try {
       // List version dirs (e.g., "mac_arm-146.0.7680.153") and pick the latest.
+      // Numeric-aware sort, newest first — a plain lexicographic sort would rank
+      // "99..." above "146..."/"100...".
       const versionDirs = fs
         .readdirSync(chromeDir)
         .filter((d) => !d.startsWith('.'))
-        .sort()
-        .reverse();
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 
       for (const vDir of versionDirs) {
         let execPath;

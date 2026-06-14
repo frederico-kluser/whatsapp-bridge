@@ -17,6 +17,9 @@ const require = createRequire(import.meta.url);
 const QRCode = require('qrcode');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Load .env from the project root if present (Node >= 20.12; no-op otherwise).
+try { process.loadEnvFile?.(path.join(__dirname, '..', '.env')); } catch { /* no .env — fine */ }
+
 /**
  * YOUR project. Swap this for your real logic (an LLM call, a DB lookup, etc.).
  * Receives plain text (already transcribed if it was audio) + the sender number,

@@ -18,6 +18,9 @@ const require = createRequire(import.meta.url);
 const QRCode = require('qrcode');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Load .env from the project root if present (Node >= 20.12; no-op otherwise).
+try { process.loadEnvFile?.(path.join(__dirname, '..', '.env')); } catch { /* no .env — fine */ }
+
 if (!process.env.OPENAI_API_KEY) {
   console.error('Set OPENAI_API_KEY to run this example.');
   process.exit(1);

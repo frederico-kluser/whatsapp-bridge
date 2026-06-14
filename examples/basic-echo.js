@@ -19,6 +19,9 @@ const QRCode = require('qrcode');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Load .env from the project root if present (Node >= 20.12; no-op otherwise).
+try { process.loadEnvFile?.(path.join(__dirname, '..', '.env')); } catch { /* no .env — fine */ }
+
 const wa = new WhatsAppBridge({
   sessionPath: path.join(__dirname, '..', '.wa-session'),
   // openaiApiKey: process.env.OPENAI_API_KEY,   // picked up automatically if set

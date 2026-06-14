@@ -74,6 +74,10 @@ export class WhatsAppBridge extends EventEmitter {
   /** @param {WhatsAppBridgeOptions} [options] */
   constructor(options = {}) {
     super();
+    // Ready-gating registers transient 'status' listeners; together with the
+    // host's own listeners they can exceed the default 10. Raise the ceiling so
+    // a burst of pre-ready operations doesn't trigger a false MaxListeners warning.
+    this.setMaxListeners(50);
 
     const sessionPath = options.sessionPath || path.join(os.homedir(), '.whatsapp-bridge');
     const clientId = options.clientId || 'default';
@@ -621,16 +625,24 @@ export class WhatsAppBridge extends EventEmitter {
     const timestamp = msg.timestamp ? new Date(msg.timestamp * 1000) : new Date();
     const shared = { counterpartId, normalizedCounterpart, senderNumber, timestamp };
 
+    // Build the rich IncomingMessage at most ONCE (one media download + one
+    // transcription), shared between the waits and the relay.
+    /** @type {IncomingMessage|null} */
+    let built = null;
+    const buildOnce = async () => {
+      if (!built) built = await this._buildIncomingMessage(msg, shared);
+      return built;
+    };
+
     // 1) Resolve any pending one-shot waits first (latency-sensitive).
     if (this._pendingWaits.size > 0) {
-      await this._resolveWaits(msg, shared);
+      await this._resolveWaits(msg, shared, buildOnce);
     }
 
     // 2) Always-on relay: emit `message` for every non-group message.
     if (this.listenerCount('message') > 0) {
       try {
-        const incoming = await this._buildIncomingMessage(msg, shared);
-        this.emit('message', incoming);
+        this.emit('message', await buildOnce());
       } catch (err) {
         this._emitLog('warn', 'Failed to build incoming message', err instanceof Error ? err.message : String(err));
       }
@@ -641,14 +653,15 @@ export class WhatsAppBridge extends EventEmitter {
    * Builds the rich IncomingMessage, downloading audio/image (and transcribing
    * audio when an OpenAI key is configured) per the downloadMedia options.
    * @param {any} msg
-   * @param {{ counterpartId: string, senderNumber: string, timestamp: Date }} shared
+   * @param {{ counterpartId: string, normalizedCounterpart: string, senderNumber: string, timestamp: Date }} shared
    * @returns {Promise<IncomingMessage>}
    */
-  async _buildIncomingMessage(msg, { counterpartId, senderNumber, timestamp }) {
+  async _buildIncomingMessage(msg, { counterpartId, normalizedCounterpart, senderNumber, timestamp }) {
     const type = mapMessageKind(msg.type);
     /** @type {IncomingMessage} */
     const incoming = {
       from: senderNumber,
+      counterpart: normalizedCounterpart,
       chatId: counterpartId,
       text: msg.body || '',
       type,
@@ -708,8 +721,9 @@ export class WhatsAppBridge extends EventEmitter {
    * Resolves matching one-shot waits for an incoming message.
    * @param {any} msg
    * @param {{ counterpartId: string, normalizedCounterpart: string, senderNumber: string, timestamp: Date }} shared
+   * @param {() => Promise<IncomingMessage>} buildOnce memoized rich-message builder (shared with the relay)
    */
-  async _resolveWaits(msg, shared) {
+  async _resolveWaits(msg, shared, buildOnce) {
     let quotedSegResolved = false;
     let quotedSeg = '';
     const resolveQuotedSeg = async () => {
@@ -725,13 +739,6 @@ export class WhatsAppBridge extends EventEmitter {
         }
       }
       return quotedSeg;
-    };
-
-    /** @type {IncomingMessage|null} */
-    let built = null;
-    const buildOnce = async () => {
-      if (!built) built = await this._buildIncomingMessage(msg, shared);
-      return built;
     };
 
     for (const wait of [...this._pendingWaits.values()]) {
@@ -924,7 +931,7 @@ export class WhatsAppBridge extends EventEmitter {
     let voiceResult = null;
     if (this._shouldSendVoice(opts.withVoice)) {
       try {
-        voiceResult = await this._sendTtsVoice(to, text);
+        voiceResult = await this._sendTtsVoice(to, text, opts.quotedMessageId);
       } catch (err) {
         this._emitLog('warn', 'TTS voice send failed (text was already sent)', err instanceof Error ? err.message : String(err));
         voiceResult = null;
@@ -1138,7 +1145,7 @@ export class WhatsAppBridge extends EventEmitter {
     const normalizedNumber = String(targetNumber || '').replace(/[^0-9]/g, '');
     if (!normalizedNumber) throw new Error('Target number is required');
 
-    const transcribeAudio = options.transcribeAudio !== false && this._shouldTranscribe();
+    const shouldTranscribe = options.transcribeAudio !== false && this._shouldTranscribe();
 
     const numberId = await this._client.getNumberId(normalizedNumber);
     if (!numberId) throw new Error(`Number ${normalizedNumber} is not registered on WhatsApp`);
@@ -1165,7 +1172,7 @@ export class WhatsAppBridge extends EventEmitter {
       let text = '';
       if (kind === 'text') {
         text = m.body || '';
-      } else if (kind === 'audio' && transcribeAudio && m.hasMedia) {
+      } else if (kind === 'audio' && shouldTranscribe && m.hasMedia) {
         try {
           const media = await m.downloadMedia();
           if (media?.data) {

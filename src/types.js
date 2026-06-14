@@ -76,7 +76,8 @@
 
 /**
  * @typedef {object} IncomingMessage
- * @property {string} from resolved phone number, digits only (LID-resolved)
+ * @property {string} from author's phone, digits only (LID-resolved). Incoming → the counterpart; your own echo (fromMe) → YOU.
+ * @property {string} counterpart the OTHER party's phone, digits only — the reply target in BOTH directions. Prefer this with sendText (or `from` after filtering `fromMe`).
  * @property {string} chatId serialized id (`@c.us` or `@lid`)
  * @property {string} text message body / media caption ('' if none)
  * @property {'text'|'audio'|'image'|'video'|'document'|'sticker'|'location'|'contact'|'other'} type

@@ -34,3 +34,23 @@ export {
 export { resolveMedia, mimeToAudioExt } from './media.js';
 export { transcribeAudio, textToSpeech } from './openai.js';
 export { findChromePath } from './chrome.js';
+
+/**
+ * Public types (JSDoc) re-exported from the package root, so consumers can write
+ * `@type {import('whatsapp-bridge').IncomingMessage}` (the package's `exports`
+ * map encapsulates subpaths, so importing `whatsapp-bridge/src/types.js` would
+ * fail — reference the types from the root instead).
+ *
+ * @typedef {import('./types.js').WhatsAppStatus} WhatsAppStatus
+ * @typedef {import('./types.js').WhatsAppBridgeOptions} WhatsAppBridgeOptions
+ * @typedef {import('./types.js').IncomingMessage} IncomingMessage
+ * @typedef {import('./types.js').IncomingAudio} IncomingAudio
+ * @typedef {import('./types.js').IncomingImage} IncomingImage
+ * @typedef {import('./types.js').MediaInput} MediaInput
+ * @typedef {import('./types.js').SendResult} SendResult
+ * @typedef {import('./types.js').SendTextResult} SendTextResult
+ * @typedef {import('./types.js').RecentChat} RecentChat
+ * @typedef {import('./types.js').ConversationResult} ConversationResult
+ * @typedef {import('./types.js').ConversationMessage} ConversationMessage
+ * @typedef {import('./types.js').LogEntry} LogEntry
+ */

@@ -154,8 +154,9 @@ WhatsApp  ──(incoming)──▶  whatsapp-bridge  ──('message' event)─
 WhatsApp  ◀──(outgoing)──  whatsapp-bridge  ◀──(sendText/sendAudio)──  YOUR APP (the brain)
 ```
 
-- The **number that sent** a message is `msg.from`. That same value is what you pass back to
-  `sendText(to, …)` to reply.
+- To reply, use **`msg.counterpart`** (the other party's number — correct in both directions). For a
+  normal incoming message `msg.from` equals it, so `sendText(msg.from, …)` also works once you've
+  filtered your own echoes with `if (msg.fromMe) return`.
 - The bridge never decides content. Wire `on('message')` to your logic (an LLM call, a DB lookup,
   a state machine…) and call a `send*` method with the result.
 
@@ -176,7 +177,8 @@ Attach `on('message', (msg) => …)`. **Groups are skipped** (1:1 only). One `In
 
 | Field | Type | Notes |
 |---|---|---|
-| `from` | `string` | Sender's phone, **digits only**, LID-resolved. Use this to reply. |
+| `from` | `string` | Author's phone, **digits only**, LID-resolved. Incoming → the counterpart; your own echo (`fromMe`) → **you**. |
+| `counterpart` | `string` | The **other party's** phone, digits only — the reply target in both directions. Prefer this with `sendText` (or `from` after filtering `fromMe`). |
 | `chatId` | `string` | Raw serialized id (`<n>@c.us` or `<surrogate>@lid`). |
 | `text` | `string` | Body, or media caption, or `''`. |
 | `type` | `'text' \| 'audio' \| 'image' \| 'video' \| 'document' \| 'sticker' \| 'location' \| 'contact' \| 'other'` | Coarse kind. |
@@ -271,6 +273,10 @@ notes work with **zero native dependencies**.
 Knobs (see [Configuration](#configuration)): `voiceReplies` (`'auto'|'always'|'never'`),
 `transcribeIncoming` (`'auto'|'always'|'never'`), `voice`, `ttsModel`, `sttModel`. `'auto'` means
 "on when a key is configured".
+
+> **Loading the key:** Node does **not** auto-read `.env`. Either pass it explicitly
+> (`new WhatsAppBridge({ openaiApiKey: '...' })`), export it, or run with `node --env-file=.env`
+> (Node ≥ 20). The bundled examples load a project-root `.env` via `process.loadEnvFile()`.
 
 ---
 
@@ -422,8 +428,8 @@ await wa.sendImage('5511999999999', imageBuffer, { caption: 'report.png' });
 const reply = await wa.waitForMessage(60000, '5511999999999');
 ```
 
-**Types**: the package ships JSDoc `@typedef`s in `src/types.js`. Reference them with
-`@type {import('whatsapp-bridge/src/types.js').IncomingMessage}` (or just rely on editor inference).
+**Types**: the package ships JSDoc `@typedef`s, re-exported from the package root. Reference them with
+`@type {import('whatsapp-bridge').IncomingMessage}` (or just rely on editor inference).
 
 ---
 
