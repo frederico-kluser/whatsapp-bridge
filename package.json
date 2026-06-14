@@ -1,0 +1,44 @@
+{
+  "name": "whatsapp-bridge",
+  "version": "0.1.0",
+  "description": "Standalone, reusable WhatsApp layer for Node.js: connect (QR + persistent session), receive text/audio, send text/audio/image. Built on whatsapp-web.js. Electron-free. Optional OpenAI Whisper (speech-to-text) + TTS (text-to-voice).",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "example:echo": "node examples/basic-echo.js",
+    "example:host": "node examples/host-integration.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "whatsapp-web.js",
+    "bridge",
+    "module",
+    "bot",
+    "audio",
+    "voice-note",
+    "openai",
+    "whisper",
+    "tts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "whatsapp-web.js": "^1.34.6",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "vitest": "^2.0.0"
+  }
+}

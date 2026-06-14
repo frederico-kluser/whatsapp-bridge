@@ -1,0 +1,17 @@
+node_modules/
+dist/
+
+# WhatsApp session data (auth) — never commit; contains the linked-device session
+.wa-session/
+.wwebjs_auth/
+.wwebjs_cache/
+*.session
+
+# Secrets
+.env
+
+# OS / tooling
+.DS_Store
+npm-debug.log*
+yarn-error.log*
+*.log
