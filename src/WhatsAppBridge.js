@@ -115,6 +115,9 @@ export class WhatsAppBridge extends EventEmitter {
     /** @type {string|null} */ this._lastError = null;
     /** @type {Promise<void>|null} */ this._connectInFlight = null;
     this._consecutiveAuthFailures = 0;
+    // Bumped by connect()/disconnect()/logout() so an in-flight connect can detect
+    // it was superseded (e.g. disconnect during the QR handshake) and NOT retry.
+    this._connectGen = 0;
 
     // whatsapp-web.js classes (lazy-loaded on connect).
     /** @type {any} */ this._wwjs = null;
@@ -382,6 +385,7 @@ export class WhatsAppBridge extends EventEmitter {
 
   /** The real connect work (guarded by `_connectInFlight`). Retries launch once. */
   async _doConnect() {
+    const myGen = ++this._connectGen;
     if (!this._ensureWwjs()) {
       this._updateStatus('error', null, 'whatsapp-web.js not available');
       return;
@@ -409,6 +413,13 @@ export class WhatsAppBridge extends EventEmitter {
         : '🆕 No saved session — QR scan will be required');
       await this._client.initialize();
     } catch (err) {
+      // If disconnect()/logout() (or a newer connect) ran while we were
+      // initializing, the browser was torn down on purpose — don't treat the
+      // resulting "Target closed" as a login failure, and don't retry.
+      if (this._connectGen !== myGen) {
+        this._emitLog('info', '↩️ Connect superseded (disconnect/logout) — aborting attempt');
+        return;
+      }
       const summary = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       const details = err instanceof Error ? err.stack : undefined;
       this._emitLog('error', `🔴 WhatsApp login failed (attempt 1/2): ${summary} — cleaning locks and retrying...`, details);
@@ -416,12 +427,20 @@ export class WhatsAppBridge extends EventEmitter {
       clearStaleChromiumLocks(this._sessionDir, this._log);
       // Let any in-flight WhatsApp Web reload/navigation settle before relaunch.
       await new Promise((resolve) => setTimeout(resolve, 800));
+      if (this._connectGen !== myGen) {
+        this._emitLog('info', '↩️ Connect superseded during retry settle — aborting attempt');
+        return;
+      }
       try {
         this._createClient();
         this._emitLog('info', '⏳ Re-initializing WhatsApp Web (retry)...');
         await this._client.initialize();
         this._emitLog('info', '✅ Login recovered on retry');
       } catch (err2) {
+        if (this._connectGen !== myGen) {
+          this._emitLog('info', '↩️ Connect superseded during retry — aborting attempt');
+          return;
+        }
         const summary2 = err2 instanceof Error ? `${err2.name}: ${err2.message}` : String(err2);
         const details2 = err2 instanceof Error ? err2.stack : undefined;
         this._emitLog('error', `🔴 WhatsApp login failed (attempt 2/2): ${summary2}. Session left intact for next try.`, details2);
@@ -450,6 +469,7 @@ export class WhatsAppBridge extends EventEmitter {
   /** Disconnect and destroy the client. Keeps the saved session (reconnect = no QR). */
   async disconnect() {
     this._emitLog('info', '🔌 Disconnecting...');
+    this._connectGen++; // invalidate any in-flight connect so it won't retry
     this._rejectWaits(() => true, 'WhatsApp session disconnected');
     await this._destroyClient();
     this._updateStatus('disconnected', null, null);
@@ -458,6 +478,7 @@ export class WhatsAppBridge extends EventEmitter {
   /** Fully log out — clears the saved session so the next connect needs a QR scan. */
   async logout() {
     this._emitLog('info', '🚪 Logging out — clearing saved session...');
+    this._connectGen++; // invalidate any in-flight connect so it won't retry
     this._rejectWaits(() => true, 'WhatsApp session logged out');
 
     if (this._client) {
